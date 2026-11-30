@@ -7,7 +7,8 @@ description: >-
   one parent. A hollow diamond is a many-to-many, or a folder grouping its
   members (`note_folder`, `pdf_tag_folder`, `pdf_document_folder`). Neither diamond touches a
   junction table. A plain arrow is a foreign key. No diamond or arrow
-  crosses a table; route both through the gaps. Two connectors never share a
+  crosses any table body; route both through the gaps, and check every segment
+  against every table (see Clearance). Two connectors never share a
   run: not the same y, and not the same x. An enum is
   "column: VALUE | VALUE". Use when creating or editing a schema ERD, or when
   turning a .drawio data model into schema.prisma or the reverse. The Prisma
@@ -85,7 +86,65 @@ edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;e
 
 Route it above both tables. Label style `edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];`, with `1` at `x="-0.84"` and the child multiplicity at `x="0.9"`. A self-aggregate uses the same diamond and routes outside the box (`exitX=0.75;exitY=0`, `entryX=1;entryY=0.25`).
 
-No connection crosses a table. A diamond and a foreign-key arrow both travel in the gaps and the margins: above the tables, beside them, or through a gutter between them. A segment may touch the border of a table only where it enters or leaves that table. Two lines may cross each other at a point in a gutter. They do not overlap. A horizontal run does not share its y with another horizontal run, and a vertical run does not share its x with another vertical run. Give each connector its own lane. If several arrows enter one column, land them on different points of that row so the last stubs do not sit on one line. If a straight route would pass through a table, or would lie on a lane another line already uses, move the tables or bend the line until every table body is clear and every run has its own x or y.
+## Clearance
+
+No connector touches a table it does not end on. A diamond and a foreign-key arrow both travel in the gaps and the margins: above the tables, beside them, or through a gutter between them. A segment may touch the border of a table only where it enters or leaves that table — its own source or target.
+
+**Crossing is not containment.** A segment is illegal the moment any part of it passes through a table body, however brief that part is and however much of the segment lies outside. The failure to watch for: a long horizontal at one `y` that runs on past a table which *also* sits at that `y`, so the line enters one side of the box and leaves the other. That `y` was never a free lane — it was the table. A lane is free only against **every** table whose band contains it, not against the tables beside it. Never shorten a route by crossing a body; route around it (above, below, or through a gutter) or move the tables.
+
+For every segment and every table, against the table's box `(x, y, w, h)`:
+
+- horizontal segment at `y0` spanning `x1..x2`: illegal when `y < y0 < y + h` and its span overlaps `x..x + w` by more than the point where it enters or leaves that table;
+- vertical segment at `x0` spanning `y1..y2`: the same test with the roles swapped.
+
+Run this over the file before saving. The XML does not show a crossing at a glance, and neither does a thumbnail:
+
+```python
+import xml.etree.ElementTree as ET
+
+model = ET.parse("schema.drawio").getroot().find(".//mxGraphModel")
+cells = {c.get("id"): c for c in model.iter("mxCell") if c.get("id")}
+
+def geom(c):
+    g = c.find("mxGeometry")
+    return {k: float(g.get(k, 0) or 0) for k in ("x", "y", "width", "height")} if g is not None else None
+
+def box(cid):
+    g, p = geom(cells[cid]), cells[cid].get("parent")
+    if p in (None, "0", "1"):
+        return (g["x"], g["y"], g["width"], g["height"])
+    pg = geom(cells[p])
+    return (pg["x"] + g["x"], pg["y"] + g["y"], g["width"] or pg["width"], g["height"] or pg["height"])
+
+def point(cid, fx, fy):
+    x, y, w, h = box(cid)
+    return (x + fx * w, y + fy * h)
+
+tables = {i: box(i) for i in cells
+          if cells[i].get("vertex") == "1" and cells[i].get("parent") in ("1", None) and i != "1"}
+
+for e in model.iter("mxCell"):
+    if e.get("edge") != "1" or not e.get("source") or not e.get("target"):
+        continue
+    st = dict(p.split("=", 1) for p in e.get("style", "").split(";") if "=" in p)
+    pts = [point(e.get("source"), float(st.get("exitX", .5)), float(st.get("exitY", .5)))]
+    arr = e.find("mxGeometry/Array")
+    if arr is not None:
+        pts += [(float(p.get("x")), float(p.get("y"))) for p in arr.findall("mxPoint")]
+    pts.append(point(e.get("target"), float(st.get("entryX", .5)), float(st.get("entryY", .5))))
+    for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
+        for tid, (bx, by, bw, bh) in tables.items():
+            if tid in (e.get("source"), e.get("target")):
+                continue
+            overlap_x = min(max(x1, x2), bx + bw) - max(min(x1, x2), bx)
+            overlap_y = min(max(y1, y2), by + bh) - max(min(y1, y2), by)
+            if overlap_x > 1 and overlap_y > 1:
+                print("crosses", e.get("id"), "through", tid, ((x1, y1), (x2, y2)))
+```
+
+A rendered picture is the second check, not the first: `draw.io --export --format png --output /tmp/x.png schema.drawio` (Electron may need `--no-sandbox`). Look at the picture once the geometry above is silent.
+
+Two lines may cross each other at a point in a gutter. They do not overlap. A horizontal run does not share its y with another horizontal run, and a vertical run does not share its x with another vertical run. Give each connector its own lane. If several arrows enter one column, land them on different points of that row so the last stubs do not sit on one line.
 
 The sales schema has no `onDelete`. The diamond does not become `onDelete: Cascade`, and Cascade does not become a diamond.
 
