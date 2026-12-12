@@ -12,7 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { findRepoRoot, loadRuntime } from "./runtime.mjs";
-import { normalizeSpec, fileNameFor } from "./lib.mjs";
+import { normalizeSpec, fileNameFor, fkCardinalityFor } from "./lib.mjs";
 import { writeDiagram } from "./build.mjs";
 
 function parseArgs(argv) {
@@ -428,24 +428,18 @@ export function parsePrismaSchema(text, { name, inferClassRelations = false } = 
       const toCols = rel.references.map((f) => target.fieldNameToColumn.get(f) ?? f);
       const pairs = fromCols.map((from, i) => ({ from, to: toCols[i] ?? toCols[0] }));
 
-      const pkCols = rm.rows.filter((r) => r.primary).map((r) => r.name);
-      const matchesEntirePk =
-        pkCols.length === fromCols.length &&
-        fromCols.every((c) => pkCols.includes(c));
-      const isOneToOne =
-        matchesEntirePk ||
-        (fromCols.length === 1 &&
-          Boolean(rm.rows.find((r) => r.name === fromCols[0])?.unique)) ||
-        rm.uniqueConstraints.some(
-          (uc) => uc.fields.length === fromCols.length && uc.fields.every((f, i) => f === fromCols[i]),
-        );
+      const cardinality = fkCardinalityFor(
+        { rows: rm.rows, uniqueConstraints: rm.uniqueConstraints },
+        fromCols,
+      );
+      const isOneToOne = cardinality === "none";
 
       associations.push({
         from: { table: rm.tableName, row: pairs[0].from },
         to: { table: target.tableName, row: pairs[0].to },
         pairs,
         name: rel.mapName ?? `fk_${rm.tableName}_${pairs[0].from}_${target.tableName}`,
-        cardinality: isOneToOne ? "one_to_one" : "many_to_one",
+        cardinality,
         onDelete: rel.onDelete,
         onUpdate: rel.onUpdate,
       });

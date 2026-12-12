@@ -6,14 +6,19 @@ description: >-
   migrations, numbered SQL), single SQL DDL files, Prisma schemas
   (schema.prisma), DBML, ORM entities, or plain-language descriptions. Also
   translates DrawDB Local JSON back into a new incremental SQL migration file,
-  a standalone SQL DDL file, or a Prisma schema. Sets up the target folder
-  structure (<target>/DrawDB/<schema>.json alongside the macOS or Windows
-  DrawDB Local executable cloned/downloaded from
+  a standalone SQL DDL file, or a Prisma schema, and applies direct user
+  instructions to add, edit, update, or delete tables, columns, indexes, enums,
+  or relationships across BOTH the DrawDB Local JSON and backing schema files
+  (SQL / Prisma) at the same time. Sets up the target folder structure
+  (<target>/DrawDB/<schema>.json alongside the macOS or Windows DrawDB Local
+  executable cloned/downloaded from
   https://github.com/machingclee/drawdb-local/tree/main/executables), confirms
   the target folder and schema name before saving, and verifies zero
   relationship-through-card crossings with drawDB Local's own router. Use when
   importing SQL/Prisma/domain schemas into DrawDB Local, exporting DrawDB JSON
-  back to SQL or Prisma, or setting up a DrawDB Local schema-design workspace.
+  back to SQL or Prisma, applying add/edit/update/delete schema changes to both
+  DrawDB JSON and SQL/Prisma files together, or setting up a DrawDB Local
+  schema-design workspace.
 ---
 
 # DrawDB Local schema design & round-trip
@@ -136,6 +141,11 @@ markdown into `<scratch>/<schema>.spec.json` following
 [references/diagram-json.md](references/diagram-json.md). Do not invent
 business columns that are not in the source.
 
+Foreign-key `cardinality` is `many_to_one` or `none`. Use `many_to_one` when
+the referencing columns are not unique (crow's foot on that table). Use `none`
+when they are unique, or they are the whole primary key (plain arrow). Leave
+class relations at `cardinality: "one_to_one"`.
+
 ### 4. Enrich the spec (areas, class relations, domain notes)
 
 Before running layout, review `<scratch>/<schema>.spec.json` and add:
@@ -209,6 +219,12 @@ Class relationships (`kind` = `composition` | `aggregation` | `inheritance`)
 are visual UML overlays with `fields: []` — always ignore them when emitting
 DDL or Prisma `@relation`, and use the foreign-key relationships (`!r.kind ||
 r.kind === "fk"`).
+
+Foreign-key `cardinality` is visual too. Emit `UNIQUE` and `@unique` from the
+referencing column and from unique constraints, not from `cardinality`.
+`none` does not add uniqueness, and `many_to_one` does not remove it. Import
+derives the picture the other way: a uniquely constrained referencing key is
+`none`; every other foreign key is `many_to_one`.
 
 ### 1. JSON → SQL (single file OR new migration file in a SQL sequence)
 
@@ -297,12 +313,151 @@ Review the generated models against the provider conventions in
 
 ---
 
+## Workflow C: Synchronized Schema Changes (Add / Edit / Update / Delete → JSON + Schema Files Together)
+
+Use this workflow whenever the user instructs you directly what to **add**,
+**edit**, **update**, or **delete** in a database schema and wants **both** the
+DrawDB Local diagram JSON and the backing schema files (SQL migration sequence,
+standalone SQL DDL, and/or Prisma `schema.prisma`) updated together in one pass.
+
+### 1. Discover paired targets & check drift
+
+Before editing any file:
+
+1. **Locate all linked files** (ask the user if ambiguous or not yet linked):
+   - DrawDB Local diagram JSON: `<target-folder>/DrawDB/<slug>.json`
+   - Backing schema file(s) — one or more of:
+     - SQL migration sequence directory (e.g., Flyway `V1__*.sql`..`Vn__*.sql`
+       or numbered SQL folder)
+     - Standalone SQL DDL file (e.g., `schema.sql`)
+     - Prisma schema (`prisma/schema.prisma`)
+2. **Check for existing drift**: Compare the current diagram JSON against the
+   current SQL/Prisma schema before applying the new request. If they are
+   already out of sync, report the differences and confirm which side is the
+   baseline before editing.
+3. **Present a concise Change Plan & confirm destructive actions**:
+   - Group the planned edits explicitly into **Add**, **Edit / Update**, and
+     **Delete** across both the JSON and every backing schema target.
+   - Always confirm before writing when the request includes:
+     - Destructive operations (`DROP TABLE`, `DROP COLUMN`, `DROP FOREIGN KEY`,
+       removing enum values, narrowing a column type, or tightening
+       `NULL` → `NOT NULL`).
+     - Table or column renames (confirm whether SQL should emit
+       `RENAME` / `CHANGE` vs. `DROP + ADD`, and whether Prisma should keep or
+       add `@@map` / `@map`).
+     - The new migration filename when targeting a SQL migration sequence
+       (e.g., `V<next>__<snake_description>.sql`).
+
+### 2. Snapshot baseline & update the DrawDB Local JSON in place
+
+1. Copy the pre-edit diagram JSON to a scratch baseline (e.g.,
+   `<scratch>/<slug>.before.json`) for exact SQL diffing and topology checks.
+2. Apply all **Add / Edit / Update / Delete** operations directly to
+   `<target-folder>/DrawDB/<slug>.json` while preserving its `diagramId` and
+   settled layout topology:
+   - **Add**:
+     - New tables: assign unique table/field IDs, place in an open slot inside
+       the matching subject area (expanding area bounds if needed), and add
+       domain `note` markdown (never `comment`).
+     - New columns: use exact physical `snake_case` names, valid dialect types,
+       sizes, nullability, defaults, PK/unique/increment flags.
+     - New relationships: emit real FK edges (`kind: "fk"` or omitted with
+       valid `startTableId`/`startFieldId`/`endTableId`/`endFieldId`), plus
+       optional UML `classRelations` (`composition`/`aggregation`/`inheritance`,
+       `fields: []`, never attached to junction tables).
+     - New indexes, unique constraints, and enums.
+   - **Edit / Update**:
+     - Modify column types, sizes, nullability, defaults, constraints, FK
+       `deleteConstraint`/`updateConstraint`, enum values, or domain `note`
+       markdown.
+     - When renaming a table or column, update every referencing index, unique
+       constraint, FK, class relation, and area/note reference consistently.
+   - **Delete**:
+     - Remove the deleted tables, columns, indexes, unique constraints, or
+       enums.
+     - **Cascade-clean all references** in the JSON: remove any FK
+       relationships, UML class relations, area memberships (`tableIds`), or
+       anchored sticky `notes` pointing to deleted tables or fields so no
+       orphaned IDs remain.
+3. Validate routing and settled topology:
+
+   ```bash
+   bun ~/.claude/skills/db--drawdb-schema-design/scripts/validate.mjs \
+     "<target-folder>/DrawDB/<slug>.json"
+   bun ~/.claude/skills/db--drawdb-schema-design/scripts/topology.mjs \
+     "<scratch>/<slug>.before.json" "<target-folder>/DrawDB/<slug>.json"
+   ```
+
+   - `lines through cards` **must be `0`** and `import schema` **must be `ok`**.
+   - If adding tables or taller cards introduces a crossing or overlap, adjust
+     nearby card positions / area bounds locally and re-verify; only fall back
+     to a full `generate.mjs --force` re-layout when zero crossings cannot be
+     reached locally (and tell the user).
+
+### 3. Synchronize every linked schema file from the same change set
+
+Using the validated updated JSON as the target state, apply the exact same
+**Add / Edit / Update / Delete** changes to every linked schema target in the
+same turn:
+
+- **SQL migration sequence (Flyway / numbered SQL)**:
+  - **Never edit an already-applied migration script.**
+  - Generate the incremental migration diff against the pre-edit baseline
+    (or migrations directory):
+
+    ```bash
+    bun ~/.claude/skills/db--drawdb-schema-design/scripts/to-sql.mjs \
+      "<target-folder>/DrawDB/<slug>.json" \
+      --diff "<scratch>/<slug>.before.json" \
+      --dialect <dialect> \
+      --out "<path/to/migrations-dir>/V<next>__<snake_description>.sql"
+    ```
+
+  - Review and refine the generated SQL: no `USE <schema>;`, full MySQL
+    `MODIFY COLUMN` definitions, proper FK drop/add ordering, and explicit
+    `RENAME COLUMN` / `CHANGE COLUMN` (instead of `DROP` + `ADD`) whenever the
+    user asked to rename rather than recreate.
+- **Standalone SQL DDL file**:
+  - Re-export via `to-sql.mjs` (or apply targeted in-place edits if preserving
+    hand-written comments/ordering) so the DDL matches the updated JSON.
+- **Prisma (`schema.prisma`)**:
+  - Follow Workflow B Case 2a: run `to-prisma.mjs` to stdout, diff against the
+    existing `schema.prisma`, and apply only the corresponding **Add / Edit /
+    Update / Delete** changes while preserving `generator`/`datasource`, `///`
+    comments, `@@map`, `@relation("...")`, `@db.*`,
+    `@default(dbgenerated(...))`, and existing field order.
+  - Run `npx prisma validate` when Prisma CLI is installed, and remind the user
+    to generate a Prisma migration (e.g.,
+    `npm run local:create -- --name <snake_name>`) if the project uses Prisma
+    Migrate.
+- **Multiple targets (e.g., both SQL and Prisma)**: update **all** linked
+  schema targets in the same turn so none drifts behind the diagram.
+
+### 4. Cross-verify parity & report
+
+1. Confirm `validate.mjs` reports `lines through cards 0` and `import schema ok`
+   on the updated DrawDB Local JSON.
+2. Cross-check parity with the updated schema files:
+   - For a SQL migration sequence, replay the full migrations directory with
+     `from-sql.mjs --spec-only` (or inspect the diff) to confirm every added,
+     edited, and deleted element matches the updated JSON.
+   - For Prisma, verify `npx prisma validate` succeeds and compare against
+     `from-prisma.mjs --spec-only` when non-trivial changes were made.
+3. Report a concise summary grouped by **Added**, **Edited / Updated**, and
+   **Deleted**, listing every modified or created file path.
+
+---
+
 ## Hard rules
 
 - Always ask for the target folder location (create it + `DrawDB/` if missing),
   ensure the OS-matching DrawDB Local executable is installed from
   `https://github.com/machingclee/drawdb-local/tree/main/executables`, and
   confirm the schema name before saving any diagram JSON.
+- When the user asks to add, edit, update, or delete schema elements in a
+  project that has both a DrawDB Local JSON and SQL/Prisma schema files, update
+  **both** in the same pass (Workflow C), confirm destructive operations before
+  writing, and verify zero card crossings plus schema parity afterward.
 - Copy exact physical table/column spelling from the source (including legacy
   typos and mixed casing) — never silently rename or recase.
 - Never set `table.comment` or `field.comment` in generated diagram JSON; use

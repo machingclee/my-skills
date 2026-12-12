@@ -81,6 +81,12 @@ Aligned with `db--prisma-migration` and `db--drawio-schema-design`:
 - **Enums**: Avoid generic enum names like `type` or `status`; qualify them
   (e.g., `annotation_type`, `upload_status`, or `<table_field>`).
 - **Relations & class links**:
+  - Foreign-key cardinality on the diagram is `many_to_one` (crow's foot) or
+    `none` (plain arrow). Import sets `none` when the referencing field is
+    `@unique` / `@@unique` or is the whole primary key, and `many_to_one`
+    otherwise. Export does not read cardinality: `@unique` comes from the
+    field and from unique constraints, and the back-relation is a list unless
+    that uniqueness makes it one-to-one.
   - One FK association per `@relation(fields: [...], references: [...])`.
   - Multiple FKs between the same two models (or self-relations) require
     explicit `@relation("...")` disambiguation names on both sides.

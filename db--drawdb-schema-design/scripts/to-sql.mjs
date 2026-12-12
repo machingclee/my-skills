@@ -17,7 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { findRepoRoot, loadRuntime, normalizeDialect } from "./runtime.mjs";
 import { collectSqlFiles, replaySqlFiles } from "./sql.mjs";
-import { normalizeSpec, buildDiagram } from "./lib.mjs";
+import { normalizeSpec, buildDiagram, normalizeFkCardinality } from "./lib.mjs";
 
 function parseArgs(argv) {
   const positional = [];
@@ -202,7 +202,7 @@ function canonicalizeByName(diagram) {
       endTableId: endT.name,
       endFieldId: mappedPairs[0].endFieldId,
       fields: mappedPairs,
-      cardinality: r.cardinality ?? "many_to_one",
+      cardinality: normalizeFkCardinality(r.cardinality, "many_to_one") ?? "many_to_one",
       updateConstraint: r.updateConstraint ?? "No action",
       deleteConstraint: r.deleteConstraint ?? "No action",
     });

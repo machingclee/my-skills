@@ -11,6 +11,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { fkCardinalityFor } from "./lib.mjs";
 
 function parseArgs(argv) {
   const positional = [];
@@ -258,18 +259,7 @@ export function diagramToPrisma(diagram, { provider, prismaVersion = 7 } = {}) {
 
     const startFields = startCols.map((c) => startT.fields.find((f) => f.name === c));
     const isOptional = startFields.some((f) => f && !f.notNull && !f.primary);
-    const pkCols = (startT.fields ?? []).filter((f) => f.primary).map((f) => f.name);
-    const matchesEntirePk =
-      pkCols.length === startCols.length &&
-      startCols.every((c) => pkCols.includes(c));
-    const matchesUniqueConstraint = (startT.uniqueConstraints ?? []).some(
-      (uc) =>
-        Array.isArray(uc.fields) &&
-        uc.fields.length === startCols.length &&
-        uc.fields.every((c) => startCols.includes(c)),
-    );
-    const isSingleUnique = startCols.length === 1 && Boolean(startFields[0]?.unique);
-    const isOneToOne = isSingleUnique || matchesEntirePk || matchesUniqueConstraint;
+    const isOneToOne = fkCardinalityFor(startT, startCols) === "none";
 
     resolvedFks.push({
       id: r.id,

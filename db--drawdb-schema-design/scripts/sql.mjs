@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { stripBatchSeparators } from "./runtime.mjs";
+import { fkCardinalityFor } from "./lib.mjs";
 
 export function nameFromSqlFile(file) {
   const stat = fs.existsSync(file) ? fs.statSync(file) : null;
@@ -504,13 +505,12 @@ export function replaySqlFiles(files, rt, {
             const onDel = tail.match(/\bON\s+DELETE\s+(NO\s+ACTION|RESTRICT|CASCADE|SET\s+NULL|SET\s+DEFAULT)/i);
             const onUpd = tail.match(/\bON\s+UPDATE\s+(NO\s+ACTION|RESTRICT|CASCADE|SET\s+NULL|SET\s+DEFAULT)/i);
             const pairs = fromCols.map((from, idx) => ({ from, to: toCols[idx] ?? toCols[0] }));
-            const firstCol = table.rows.find((r) => r.name === fromCols[0]);
             upsertAssociation({
               from: { table: table.name, row: pairs[0].from },
               to: { table: refTable, row: pairs[0].to },
               pairs,
               name: fkName ?? `fk_${table.name}_${pairs[0].from}_${refTable}`,
-              cardinality: firstCol?.unique ? "one_to_one" : "many_to_one",
+              cardinality: fkCardinalityFor(table, fromCols),
               onDelete: normalizeFkAction(onDel?.[1]),
               onUpdate: normalizeFkAction(onUpd?.[1]),
             });
@@ -749,6 +749,14 @@ export function replaySqlFiles(files, rt, {
     }
   }
 
+  for (const association of associations) {
+    const table = tables.get(association.from.table);
+    association.cardinality = fkCardinalityFor(
+      table,
+      association.pairs.map((pair) => pair.from),
+    );
+  }
+
   const notes = [];
   if (comments && commentLines.length) {
     const limit = 120;
@@ -852,7 +860,7 @@ export function sqlDiagramToSpec(diagram, { name, database, comments = true }) {
       to: { table: toTable.name, row: pairs[0].to },
       pairs,
       name: relationship.name,
-      cardinality: relationship.cardinality ?? "many_to_one",
+      cardinality: fkCardinalityFor(fromTable, pairs.map((pair) => pair.from)),
       onDelete: relationship.deleteConstraint ?? "No action",
       onUpdate: relationship.updateConstraint ?? "No action",
     });

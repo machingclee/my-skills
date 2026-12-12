@@ -120,6 +120,24 @@ DrawDB Local draws arrowheads, diamonds, and triangles on `endTableId`:
 - Self-references are valid for both FK associations (different rows) and class
   relations (drawn as a loop re-entering through the top edge).
 
+### Foreign-key cardinality
+
+The editor stores two values on a foreign-key relationship. The line always
+runs from the referencing table to the referenced table.
+
+| Value | Picture | When import sets it |
+| --- | --- | --- |
+| `many_to_one` | Crow's foot on the referencing table. This is the default when a spec omits `cardinality`. | The referencing columns are not uniquely constrained. |
+| `none` | Plain arrow. | The referencing column is `unique`, the foreign key is the whole primary key, or those columns are a unique constraint or unique index. |
+
+`one_to_one` is accepted and stored as `none`. `one_to_many` is accepted and
+stored as `many_to_one`. SQL and Prisma export do not read this field: `UNIQUE`
+and `@unique` come from the column and from unique constraints. Setting
+`cardinality` does not add or remove uniqueness.
+
+Class relations still store `cardinality: "one_to_one"`. That placeholder is
+not an FK value, and it is not folded.
+
 ## 2. DrawDB Local portable JSON shape
 
 ```json
