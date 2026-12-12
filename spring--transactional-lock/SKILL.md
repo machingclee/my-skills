@@ -1,3 +1,14 @@
+---
+name: spring--transactional-lock
+description: >-
+  Scaffold a ResourceLock-based transactional locking system into a Spring Boot
+  project: an application-level mutex backed by ReentrantLock whose release is
+  deferred to transaction afterCompletion so the next waiter sees committed
+  database state, swappable to Redis without call-site changes. Use when
+  serializing concurrent requests on shared resources across a Spring
+  transaction boundary or replacing synchronized around read-mutate-commit.
+---
+
 # Transactional ResourceLock
 
 Scaffold a `ResourceLock`-based transactional locking system into a Spring Boot project. The lock is an application-level mutex backed by `ReentrantLock` whose release is deferred to transaction `afterCompletion`, guaranteeing that the next waiter sees fully committed database state. Swappable to Redis without call-site changes.

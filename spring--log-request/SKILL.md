@@ -1,5 +1,5 @@
 ---
-name: log-request
+name: spring--log-request
 description: >-
   Scaffold an annotation-driven (@LogRequest) AOP request logger for Spring Boot
   REST controllers: an @Aspect that wraps every method of any controller class

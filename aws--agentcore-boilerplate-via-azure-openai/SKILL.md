@@ -1,3 +1,13 @@
+---
+name: aws--agentcore-boilerplate-via-azure-openai
+description: >-
+  Create a new AgentCore project via `agentcore create` and customize it with
+  production-ready defaults: Azure OpenAI model, JWT authorizer, all 4 memory
+  strategy types, S3SessionManager session storage, and a CDK grant on the
+  runtime role for S3_SESSION_BUCKET. Use when scaffolding, creating, or
+  bootstrapping a new AgentCore project using Azure OpenAI instead of Bedrock.
+---
+
 # AgentCore Boilerplate — Azure OpenAI + S3SessionManager
 
 Creates a new AgentCore project via `agentcore create` and then customizes the
