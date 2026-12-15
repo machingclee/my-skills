@@ -12,6 +12,8 @@ provider:
   runtime: java25
   stage: ${opt:stage, "dev"}
   region: ap-southeast-2 # TODO: your AWS region
+  deploymentBucket:
+    name: ${self:service}-deploy-${self:provider.stage} # TODO: globally unique S3 bucket name
   memorySize: 2048
   timeout: 29
   environment:
@@ -53,6 +55,13 @@ custom:
         -w /app
         maven:3.9.11-eclipse-temurin-25
         mvn -B -DskipTests package
+      # Ensure the custom deployment bucket exists before deploying (Serverless v4 does not auto-create it).
+      "before:deploy:deploy": >
+        docker run --rm --entrypoint sh
+        -v "$HOME/.aws:/root/.aws:ro"
+        -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN -e AWS_PROFILE
+        amazon/aws-cli -c
+        "aws s3api head-bucket --bucket ${self:provider.deploymentBucket.name} --region ${self:provider.region} 2>/dev/null || aws s3api create-bucket --bucket ${self:provider.deploymentBucket.name} --region ${self:provider.region} $([ '${self:provider.region}' = 'us-east-1' ] || echo '--create-bucket-configuration LocationConstraint=${self:provider.region}')"
   # Keep only the last N Lambda versions (SnapStart publishes versions)
   prune:
     automatic: true

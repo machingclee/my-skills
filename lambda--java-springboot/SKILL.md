@@ -138,7 +138,7 @@ npm run deploy               # stage: dev
 
 | File | What to change |
 |------|----------------|
-| `serverless.yml` / `serverless-prod.yml` | `service:`, `region:`, `handler:` FQCN, `MAIN_CLASS` |
+| `serverless.yml` / `serverless-prod.yml` | `service:`, `region:`, `deploymentBucket.name`, `handler:` FQCN, `MAIN_CLASS` |
 | `pom.xml` | `groupId`, `artifactId`, `name` |
 | `package.json` | `"name"` |
 | `Application.java` / `LambdaHandler.java` / controllers | `package com.example.app` → your base package |
@@ -342,6 +342,19 @@ public class ItemController {
 17. **Do not add Gradle files.** This skill is Maven-only. If an older copy
     of the skill still had Gradle templates, delete them; never scaffold
     both build systems.
+
+18. **Custom `deploymentBucket.name` + auto-create hook.** Serverless v4
+    otherwise creates a shared regional bucket with a random UUID suffix
+    (`serverless-framework-deployments-<region>-<hash>`). The templates pin
+    a descriptive `provider.deploymentBucket.name` (defaulting to
+    `${self:service}-deploy-${self:provider.stage}`) so the bucket name
+    clearly identifies the project and stage. Because Serverless v4 never
+    auto-creates a custom `deploymentBucket`, the `before:deploy:deploy`
+    scriptable hook checks `head-bucket` via Docker (`amazon/aws-cli`) and
+    creates the bucket on first deploy using `${self:provider.deploymentBucket.name}`
+    and `${self:provider.region}` so it stays in sync. Bucket names must be
+    globally unique across all AWS accounts, and the bucket must live in the
+    same region as `provider.region`.
 
 ## Optional: VPC block (drop into `provider:`)
 
