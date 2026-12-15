@@ -1,0 +1,11 @@
+<!-- springdoc-openapi v3 for Spring Boot 4 — Scalar UI (default) + Swagger UI.
+     (For Spring Boot 3, use version 2.8.x instead.)
+     Also provides io.swagger.v3.oas.annotations (@Tag, @Operation, @Parameter).
+     Scalar UI : /scalar
+     Swagger UI: /swagger-ui/index.html
+     OpenAPI 3 : /v3/api-docs -->
+<dependency>
+    <groupId>org.springdoc</groupId>
+    <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+    <version>3.0.3</version>
+</dependency>

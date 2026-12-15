@@ -1,0 +1,23 @@
+# ---------------------------------------------------------------------------
+# HTTP Basic Auth for Swagger / OpenAPI / Scalar / protected doc routes
+# (no Spring Security — enforced by BasicAuthInterceptor).
+# Supply credentials via env vars or a git-ignored application-local.yml.
+# ---------------------------------------------------------------------------
+app:
+  basic-auth:
+    username: ${APP_BASIC_AUTH_USERNAME}
+    password: ${APP_BASIC_AUTH_PASSWORD}
+
+# ---------------------------------------------------------------------------
+# springdoc-openapi (Scalar UI + Swagger UI)
+# Scalar UI : /scalar
+# Swagger UI: /swagger-ui/index.html
+# OpenAPI   : /v3/api-docs
+# ---------------------------------------------------------------------------
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    # Keep Swagger UI available alongside the Scalar UI default in v3
+    enabled: true
