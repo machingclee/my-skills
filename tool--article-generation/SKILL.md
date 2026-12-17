@@ -100,7 +100,7 @@ If any of these conditions are met, call `Skill("article-generation-style")` bef
   ```
 
 - Every article must include a `uuid` field in the frontmatter (see the example above), placed right after `id`. Generate a fresh UUID v4 (e.g. `9f2c5d1e-4a3b-4c2d-9e8f-1a2b3c4d5e6f`) for each new article — never reuse a uuid from an existing article.
-- Write the article in English only. Never create a Traditional Chinese companion (`xxx-name-tc.md`), and never translate the article into Chinese, unless the user explicitly asks for a Chinese version in that request.
+- Always create articles in an English and Traditional Chinese pair. After finishing the English article (`NNN-name.md`), immediately create its Traditional Chinese companion (`NNN-name-tc.md`) beside it using the `translate-article-traditional-chinese` skill (`/Users/chingcheonglee/Repos/Javascript/machingclee.github.io.source/app/.claude/skills/translate-article-traditional-chinese/SKILL.md`). Only skip the Traditional Chinese version if the user explicitly asks for English only in that request.
 
 - Immediately after the frontmatter block, every article must include the following `<style>` block:
 
@@ -120,7 +120,15 @@ If any of these conditions are met, call `Skill("article-generation-style")` bef
 
 - Whenever the article refers to another section, whether that section is in the same article or in another one, write `[#some-title]` and nothing else. The site fills in the section number and heading text and links to it, so never type the title yourself and never write a `[Some Title](#some-title)` link. Use `[$some-title]` when the number and the title are wanted without the angle brackets. The id must match a `{#...}` anchor in the same article, or one in the site-wide section map; an id that resolves nowhere is left on the page as literal text, so a typo is visible to the reader. Never put a literal `[#some-title]` inside a fenced code block, because the renderer expands the syntax before it parses the markdown and would rewrite the sample text.
 
-- When creating a new article, write it in the blog, not in the project the conversation is working in. The directory is `/Users/chingcheonglee/Repos/Javascript/machingclee.github.io.source/app/src/mds/articles/tech/`. Prefix the filename with the next sequential number (the highest existing `NNN-*.md` plus one) and set `id` to `blog0NNN`. Write the English article only. Do not also write a copy under the current project's `markdowns/` or `docs/` unless the user explicitly asks for one.
+- When creating a new article, write it in the blog, not in the project the conversation is working in. The directory is `/Users/chingcheonglee/Repos/Javascript/machingclee.github.io.source/app/src/mds/articles/tech/`. Prefix the filename with the next sequential number (the highest existing `NNN-*.md` plus one) and set `id` to `blog0NNN`. After writing the English article, always create its Traditional Chinese companion (`NNN-name-tc.md`) in the same directory using the `translate-article-traditional-chinese` skill (`/Users/chingcheonglee/Repos/Javascript/machingclee.github.io.source/app/.claude/skills/translate-article-traditional-chinese/SKILL.md`). Do not also write a copy under the current project's `markdowns/` or `docs/` unless the user explicitly asks for one.
+
+## Traditional Chinese Companion
+
+We always create articles in pairs (English `NNN-name.md` + Traditional Chinese `NNN-name-tc.md`). Once the English article is complete:
+
+1. Load and follow `/Users/chingcheonglee/Repos/Javascript/machingclee.github.io.source/app/.claude/skills/translate-article-traditional-chinese/SKILL.md` (via `Skill("translate-article-traditional-chinese")` if available in the session, or by reading the file directly).
+2. Write the Traditional Chinese companion `NNN-name-tc.md` beside the English article, preserving frontmatter (including the exact same `uuid`), anchors, code blocks, and all translation rules and verification checks defined in that skill.
+3. Only skip this step if the user explicitly asks for an English-only article.
 
 ## Structure of the article
 
