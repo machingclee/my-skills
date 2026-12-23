@@ -23,8 +23,7 @@ For **first-time import** of an external module or standalone `.jar` (wiring
 
 Because each developer keeps external Maven source repos at different paths,
 per-project settings can be stored in
-`.agents/skills/build-maven-local-repo/config.json` (gitignored; see
-`config.example.json` in this skill folder).
+`.agents/skills/build-maven-local-repo/config.json` (gitignored).
 
 ## Config Schema
 
