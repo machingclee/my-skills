@@ -119,6 +119,20 @@ app:
 
 Ensure `application-{dev,prod}.yml` do **not** override HikariCP pool settings with `minimum-idle: 1` or `2`.
 
+On Spring Boot `4.0.x` (before `4.1+` `OTEL_*` env-var auto-mapping), override `spring.application.name` per profile so `dev` and `prod` are separated in CloudWatch APM / Transaction Search and match `references/cloudwatch-query.md`:
+
+```yaml
+# application-dev.yml
+spring:
+  application:
+    name: <service-name>-dev
+
+# application-prod.yml
+spring:
+  application:
+    name: <service-name>-prod
+```
+
 ## 3. Copy Java & Infra Templates
 
 1. Copy `templates/AwsSigV4OtlpSpanExporter.java`, `templates/FallbackSpanExporter.java`, and `templates/OtelFallbackConfig.java` into `<basePackage>.common.configurations.otel` and replace `<basePackage>`.
@@ -175,12 +189,16 @@ private static void flushOpenTelemetry() {
 ## 5. Instrumentation Conventions
 
 - **`@Observed`**: only fires across a Spring AOP proxy (not `this.method()`). Use coarse `name` (`<domain>.<bounded-context>`), specific `contextualName` (`CreateOrderCommand`), bounded `lowCardinalityKeyValues`, and `highCardinalityKeyValue(...)` for dynamic IDs.
+  - For CQRS handlers queried by `references/cloudwatch-query.md`, annotate **every** `CommandHandler` and `QueryHandler` `handle(...)` method with the exact keys the query expects:
+    - Command handlers: `lowCardinalityKeyValues = {"command", "<CommandName>"}`
+    - Query handlers: `lowCardinalityKeyValues = {"query", "<QueryName>"}`
 - **`@HttpExchange` + `@ImportHttpServices`**: auto-propagates W3C `traceparent`; never use `RestClient.create(...)`.
 - **Virtual-thread fan-out**: wrap executor with `ContextExecutorService.wrap(Executors.newVirtualThreadPerTaskExecutor())` before `CompletableFuture.supplyAsync(..., executor)`.
 
 ## 6. Verification
 
 - No `ApplicationRunner` / `CommandLineRunner` opens a DB socket during SnapStart init (move default row seeds to migrations).
+- Every `CommandHandler` and `QueryHandler` has `@Observed` with `command` / `query` in `lowCardinalityKeyValues`, and `application-{dev,prod}.yml` override `spring.application.name` to `<service-name>-{dev,prod}`.
 - `mvn -B -DskipTests compile` succeeds.
 - Local: `docker compose up -d`, run with `CUSTOM_OTLP_EXPORT_ENABLED=true`, check `http://localhost:16686`.
 - Fallback: run with both switches `true` and an unreachable `CUSTOM_OTEL_TRACES_ENDPOINT`; confirm warning after 2s and spans appear in CloudWatch `aws/spans` (see `references/cloudwatch-query.md`).

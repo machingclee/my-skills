@@ -13,6 +13,8 @@ Per AWS account & region: open **CloudWatch → Application Signals (APM) → Tr
 
 Use `latest(...)` / `earliest(...)` for string fields (`max(...)` only works reliably on numbers). Click any underlined `traceId` link (not the row-expand arrow) to open the full span waterfall.
 
+> **Note:** `<service-name>-<stage>` comes from `spring.application.name` in `application-{dev,prod}.yml` (not `OTEL_SERVICE_NAME` on Spring Boot `4.0.x`). Without the `AWSOpenTelemetryDistroJava` Lambda layer, the outer `<service-name>-<stage>-api` Lambda segment is emitted under its own service name, so `lambdaMs` will be `0` when filtering strictly on `<service-name>-<stage>`.
+
 ```sql
 filterIndex @data_format = 'AWS-OTEL-TRACE-V1'
 | filter resource.attributes.service.name = "<service-name>-<stage>"
