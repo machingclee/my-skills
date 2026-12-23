@@ -1,0 +1,7 @@
+{
+  "modulePath": "/path/to/multi-module-repo/my.module",
+  "gitBranch": "dev",
+  "internalGroupIds": ["com.example"],
+  "localRepoDir": "local-repo",
+  "verifyJar": "target/app.jar"
+}
