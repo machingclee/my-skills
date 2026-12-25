@@ -189,9 +189,9 @@ Lambda `serverless-{dev,prod}.yml` env vars:
 environment:
   SPRING_PROFILES_ACTIVE: ${env:SPRING_PROFILES_ACTIVE, "dev"}
   IS_LAMBDA: "true"
-  AWS_OTLP_EXPORT_ENABLED: ${env:AWS_OTLP_EXPORT_ENABLED, "true"}
-  CUSTOM_OTLP_EXPORT_ENABLED: ${env:CUSTOM_OTLP_EXPORT_ENABLED, "false"}
-  CUSTOM_OTEL_TRACES_ENDPOINT: ${env:CUSTOM_OTEL_TRACES_ENDPOINT, "http://localhost:4318/v1/traces"}
+  AWS_OTLP_EXPORT_ENABLED: "true"
+  CUSTOM_OTLP_EXPORT_ENABLED: "false"
+  CUSTOM_OTEL_TRACES_ENDPOINT: ""
 ```
 
 Lambda pre-freeze flush in `LambdaHandler.java`:
