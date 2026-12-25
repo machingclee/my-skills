@@ -112,6 +112,16 @@ If any of these conditions are met, call `Skill("article-generation-style")` bef
   </style>
   ```
 
+- When an article includes a preface paragraph between the `<style>` block and the first section heading (`### ...`), start that preface paragraph with `\noindent ` (followed by a single space) to prevent unintended first-line indentation when `indent: true` is set:
+
+  ```markdown
+  \noindent The default AWS CloudTrail Event History only keeps 90 days of management events...
+
+  ### Why Event History Alone Is Not Enough {#why-event-history-is-not-enough}
+  ```
+
+  Apply this `\noindent ` prefix to both the English article and its Traditional Chinese companion (`NNN-name-tc.md`).
+
 - Every section heading (`###`, `####`, etc.) must carry an anchor:
 
   ```
@@ -129,6 +139,10 @@ We always create articles in pairs (English `NNN-name.md` + Traditional Chinese 
 1. Load and follow `/Users/chingcheonglee/Repos/Javascript/machingclee.github.io.source/app/.claude/skills/translate-article-traditional-chinese/SKILL.md` (via `Skill("translate-article-traditional-chinese")` if available in the session, or by reading the file directly).
 2. Write the Traditional Chinese companion `NNN-name-tc.md` beside the English article, preserving frontmatter (including the exact same `uuid`), anchors, code blocks, and all translation rules and verification checks defined in that skill.
 3. Only skip this step if the user explicitly asks for an English-only article.
+
+### Banned Traditional Chinese Terms
+
+- Never use `稽核` or `稽查` (or compounds such as `稽核日誌`, `安全稽核`, `稽查紀錄`) in Traditional Chinese articles. Prefer natural phrasing or the English term depending on context, such as `審查`, `安全檢查`, `檢視`, `審計`, `記錄`, or `Audit` / `Audit Log`.
 
 ## Structure of the article
 
