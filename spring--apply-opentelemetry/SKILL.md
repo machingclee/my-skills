@@ -46,7 +46,7 @@ Two operating modes — pick the mode that matches the user's request:
 Key design rules:
 - Fallback belongs in `SpanExporter`, not `@Observed` (`@Observed` only records spans in memory; `BatchSpanProcessor` exports asynchronously).
 - Keep `management.tracing.export.enabled: true` and `management.tracing.export.otlp.enabled: false` so `OtelFallbackConfig` is the sole owner of span export (no duplicate auto-created `localhost:4318` exporter).
-- Keep `management.otlp.metrics.export.enabled: false` (both Jaeger and X-Ray `/v1/traces` are traces-only; durations and exceptions live in traces).
+- Keep `management.otlp.metrics.export.enabled` disabled by default (`${CUSTOM_OTEL_METRICS_EXPORT_ENABLED:false}`), since Jaeger and X-Ray `/v1/traces` are traces-only. Flip it to `true` only when pushing JVM/app metrics to an OTel Collector backed by a metrics store (e.g. Prometheus).
 
 ---
 
@@ -126,8 +126,15 @@ management:
   otlp:
     metrics:
       export:
-        # Both Jaeger and X-Ray /v1/traces are traces-only; durations & exceptions live in traces.
-        enabled: false
+        # Disabled by default: both Jaeger and X-Ray /v1/traces are traces-only.
+        # Enable only when exporting to an OTel Collector with a metrics backend (e.g. Prometheus).
+        enabled: ${CUSTOM_OTEL_METRICS_EXPORT_ENABLED:false}
+        # MUST include /v1/metrics when enabled.
+        url: ${CUSTOM_OTEL_METRICS_ENDPOINT:http://localhost:4318/v1/metrics}
+        step: 30s
+  metrics:
+    tags:
+      application: ${spring.application.name}
   tracing:
     export:
       # Keep pipeline active so Spring picks up OtelFallbackConfig's SpanExporter bean.
@@ -160,6 +167,7 @@ Additional YAML rules:
       name: <service-name>-prod
   ```
 - **Head-based vs. tail-based sampling**: `management.tracing.sampling.probability` is head-based (lowering it to `0.1` drops 90% of real error traces). Keep `1.0` in app config; for high-traffic services wanting 100% errors + 10% successes, apply `processors.tail_sampling` in a central OpenTelemetry Collector.
+- **Optional OTLP JVM metrics**: `spring-boot-starter-opentelemetry` already includes `micrometer-registry-otlp`, and Spring Boot Actuator auto-registers JVM binders (`jvm.memory.*`, `jvm.gc.*`, `jvm.threads.*`, `process.cpu.*`). Leave `CUSTOM_OTEL_METRICS_EXPORT_ENABLED` as `false` unless a metrics backend (such as Prometheus) sits behind the Collector. On AWS Lambda, periodic `30s` push timers may not fire before container freeze, so prefer OTLP push metrics on long-running EC2/ECS/container apps.
 - **Disabling automatic HTTP server spans** (when needed):
   ```yaml
   management:
