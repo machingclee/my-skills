@@ -1,0 +1,6 @@
+services:
+  jaeger:
+    image: cr.jaegertracing.io/jaegertracing/jaeger:2.23.0
+    ports:
+      - "16686:16686" # Jaeger Web UI & query API
+      - "4318:4318"   # OTLP/HTTP receiver (/v1/traces)
