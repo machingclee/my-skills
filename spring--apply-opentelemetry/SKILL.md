@@ -149,6 +149,9 @@ management:
 app:
   otel:
     custom-otlp-export-enabled: ${CUSTOM_OTLP_EXPORT_ENABLED:false}
+    # Optional: attaches Authorization: Bearer <token> header to custom OTLP/HTTP trace exports
+    # (e.g. when fronting a public EC2 OTel Collector with Caddy + Bearer auth for non-VPC Lambdas).
+    custom-otlp-auth-token: ${CUSTOM_OTEL_AUTH_TOKEN:}
     aws-export-enabled: ${AWS_OTLP_EXPORT_ENABLED:false}
 ```
 
@@ -200,6 +203,7 @@ environment:
   AWS_OTLP_EXPORT_ENABLED: "true"
   CUSTOM_OTLP_EXPORT_ENABLED: "false"
   CUSTOM_OTEL_TRACES_ENDPOINT: ""
+  CUSTOM_OTEL_AUTH_TOKEN: "" # optional: Bearer token when Collector sits behind HTTPS auth proxy
 ```
 
 Lambda pre-freeze flush in `LambdaHandler.java`:

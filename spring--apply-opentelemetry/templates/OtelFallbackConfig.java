@@ -36,15 +36,19 @@ public class OtelFallbackConfig {
             @Value("${app.otel.custom-otlp-export-enabled:false}") boolean exportEnabled,
             @Value("${app.otel.aws-export-enabled:false}") boolean awsExportEnabled,
             @Value("${management.opentelemetry.tracing.export.otlp.endpoint:http://localhost:4318/v1/traces}") String otlpEndpoint,
+            @Value("${app.otel.custom-otlp-auth-token:}") String otlpAuthToken,
             @Value("${app.otel.aws-region:${AWS_REGION:ap-east-1}}") String awsRegion,
             @Value("${app.otel.aws-otlp-traces-endpoint:}") String awsEndpointOverride) {
 
         SpanExporter primaryExporter = null;
         if (exportEnabled) {
-            primaryExporter = OtlpHttpSpanExporter.builder()
+            var builder = OtlpHttpSpanExporter.builder()
                     .setEndpoint(otlpEndpoint.trim())
-                    .setTimeout(PRIMARY_TIMEOUT)
-                    .build();
+                    .setTimeout(PRIMARY_TIMEOUT);
+            if (otlpAuthToken != null && !otlpAuthToken.isBlank()) {
+                builder.addHeader("Authorization", "Bearer " + otlpAuthToken.trim());
+            }
+            primaryExporter = builder.build();
         }
 
         SpanExporter awsExporter = null;
