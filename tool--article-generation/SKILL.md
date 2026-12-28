@@ -143,6 +143,7 @@ We always create articles in pairs (English `NNN-name.md` + Traditional Chinese 
 ### Banned Traditional Chinese Terms
 
 - Never use `稽核` or `稽查` (or compounds such as `稽核日誌`, `安全稽核`, `稽查紀錄`) in Traditional Chinese articles. Prefer natural phrasing or the English term depending on context, such as `審查`, `安全檢查`, `檢視`, `審計`, `記錄`, or `Audit` / `Audit Log`.
+- Never use `什麼`; always use `甚麼`.
 
 ## Structure of the article
 
