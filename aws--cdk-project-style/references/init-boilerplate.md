@@ -232,6 +232,134 @@ console.log(`Wrote ${Object.keys(result).length} stack(s) to ${outPath}`);
 
 > Note: use `resolve("node_modules/.bin/cdk")` rather than `npx cdk` so `execFileSync` always captures clean stdout inside Yarn scripts. On Apple Silicon Macs, ensure the native `arm64` AWS CLI v2 is installed (`brew install awscli`) so `aws cloudformation describe-stacks` works without `Bad CPU type in executable`.
 
+### 7. Multi-App Root Script: `scripts/export-all-outputs.mjs`
+
+For a multi-app CDK repo (like `HKEV-AWS-CDK` with `common/`, `observability/`, `esales/`, `hkev-ticket-system/`), place a single global script at the **repo root** instead of duplicating `export-outputs.mjs` in every app. It auto-discovers every subfolder containing both `cdk.json` and `package.json`, prints outputs grouped by project/stack, and writes `outputs/all-cdk-outputs-<stage>.json`:
+
+```js
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+const stageArg = process.argv[2] || process.env.STAGE || "dev";
+const region =
+  process.argv[3] ||
+  process.env.CDK_DEFAULT_REGION ||
+  process.env.AWS_REGION ||
+  "<aws-region>";
+
+const rootDir = resolve(import.meta.dirname, "..");
+const stages = stageArg === "all" ? ["dev", "prod"] : [stageArg];
+
+// Auto-discover every CDK app subfolder (contains both cdk.json and package.json).
+const projects = readdirSync(rootDir, { withFileTypes: true })
+  .filter((d) => d.isDirectory() && !d.name.startsWith(".") && !d.name.startsWith("!"))
+  .map((d) => d.name)
+  .filter((name) => {
+    const dir = join(rootDir, name);
+    return existsSync(join(dir, "cdk.json")) && existsSync(join(dir, "package.json"));
+  })
+  .sort();
+
+const outDir = join(rootDir, "outputs");
+mkdirSync(outDir, { recursive: true });
+
+for (const stage of stages) {
+  console.log(`\n==================== STAGE: ${stage} (${region}) ====================`);
+  const allResults = {};
+
+  for (const project of projects) {
+    const projectDir = join(rootDir, project);
+    const cdkBin = join(projectDir, "node_modules", ".bin", "cdk");
+    if (!existsSync(cdkBin)) {
+      console.log(`\n[${project}] SKIP (node_modules/.bin/cdk not found — run yarn install)`);
+      continue;
+    }
+
+    let stacks = [];
+    try {
+      const listRaw = execFileSync(cdkBin, ["list", "-c", `stage=${stage}`], {
+        cwd: projectDir,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      stacks = listRaw
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+    } catch (err) {
+      const stderr = err?.stderr?.toString().trim().split(/\r?\n/)[0] || err.message;
+      console.log(`\n[${project}] SKIP (cdk list -c stage=${stage}: ${stderr})`);
+      continue;
+    }
+
+    if (stacks.length === 0) {
+      console.log(`\n[${project}] (no stacks for stage=${stage})`);
+      continue;
+    }
+
+    console.log(`\n[${project}]`);
+    const projectOutputs = {};
+
+    for (const stackName of stacks) {
+      try {
+        const outRaw = execFileSync(
+          "aws",
+          [
+            "cloudformation",
+            "describe-stacks",
+            "--region",
+            region,
+            "--stack-name",
+            stackName,
+            "--query",
+            "Stacks[0].Outputs",
+            "--output",
+            "json",
+          ],
+          { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+        );
+
+        const outputs = JSON.parse(outRaw) || [];
+        const map = Object.fromEntries(outputs.map((o) => [o.OutputKey, o.OutputValue]));
+        projectOutputs[stackName] = map;
+
+        console.log(`  ${stackName}:`);
+        if (outputs.length === 0) {
+          console.log("    (no outputs)");
+        } else {
+          for (const o of outputs) {
+            console.log(`    ${o.OutputKey} = ${o.OutputValue}`);
+          }
+        }
+      } catch (err) {
+        const stderr = err?.stderr?.toString().trim() || err.message;
+        if (stderr.includes("does not exist")) {
+          console.log(`  ${stackName}: (not deployed yet)`);
+        } else {
+          console.warn(`  ${stackName}: SKIP (${stderr})`);
+        }
+      }
+    }
+
+    const pkg = JSON.parse(readFileSync(join(projectDir, "package.json"), "utf8"));
+    allResults[pkg.name || project] = projectOutputs;
+  }
+
+  const outPath = join(outDir, `all-cdk-outputs-${stage}.json`);
+  writeFileSync(outPath, `${JSON.stringify(allResults, null, 2)}\n`, "utf8");
+  console.log(`\nWrote summary to ${outPath}`);
+}
+```
+
+Usage from the repo root (requires Node 20.11+ for `import.meta.dirname`):
+
+```bash
+node scripts/export-all-outputs.mjs dev
+node scripts/export-all-outputs.mjs prod
+node scripts/export-all-outputs.mjs all
+```
+
 ## Verification Checklist
 
 ```bash

@@ -304,3 +304,11 @@ Place small AWS/CDK helper methods in `util/CdkUtil.ts` (for example, checking w
   ```
 - **Moving a retained resource between stacks**: resources with `RemovalPolicy.RETAIN` become orphans in the old stack rather than being deleted; import them into the new stack with `--resource-mapping <file>.import.json`.
 - **Single-per-account resources (e.g. GitHub OIDC provider)**: put in a `common` / `global` stage stack (`-c stage=global`), never duplicate across app stacks. Before moving an existing provider, set `DeletionPolicy: Retain` and `UpdateReplacePolicy: Retain` first so CloudFormation never deletes the live IdP during migration.
+
+## 9. Multi-App Output Export (`scripts/export-all-outputs.mjs`)
+
+In a multi-app CDK repository, prefer a **single root-level** `scripts/export-all-outputs.mjs` over copying `export-outputs.mjs` into every app. It auto-discovers every subfolder containing `cdk.json` + `package.json`, prints all deployed outputs grouped by project/stack, and writes `outputs/all-cdk-outputs-<stage>.json`. Full template and usage live in [`references/init-boilerplate.md`](references/init-boilerplate.md).
+
+```bash
+node scripts/export-all-outputs.mjs dev   # or: prod | all
+```
