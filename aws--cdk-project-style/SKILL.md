@@ -1,21 +1,28 @@
 ---
 name: aws--cdk-project-style
 description: >-
-  House style and architecture blueprint for TypeScript AWS CDK v2 projects
-  (modeled after HKEV-AWS-CDK: common/, esales/, hkev-ticket-system/, ecapi3/, ecgo/).
-  Covers directory layout, typed stage configs (dev/prod/optional global) with
-  `imports` vs `provisioning`, `getConfig`/`isStage`/`createSharedTags`, centralized
-  CloudFormation export names, `bin/` stage validation and orchestration,
-  stack constructor sequencing with one private method per resource, reusable
-  constructs grouped by AWS service, `CfnOutput` rules (alphanumeric TitleCase keys,
-  runtime facts only), Yarn stage scripts, `DeepPartial`, `CdkUtil`, and resource
-  import/orphan workflows. Use when scaffolding a new CDK project, adding stacks,
-  organizing constructs, writing stage configs, or reviewing CDK structure.
+  Canonical house style, architecture blueprint, and Day-0 project initializer
+  for TypeScript AWS CDK v2 projects (modeled after HKEV-AWS-CDK: common/,
+  esales/, hkev-ticket-system/, ecapi3/, ecgo/). Covers bootstrapping a new
+  CDK project with Yarn, separate `dist/` compilation output, explicit
+  Node/Jest types, and project-scoped `scripts/export-outputs.mjs` (full
+  starter templates in `references/init-boilerplate.md`); directory layout;
+  typed stage configs (dev/prod/optional global) with `imports` vs
+  `provisioning`; `getConfig`/`isStage`/`createSharedTags`; centralized
+  CloudFormation export names; `bin/` stage validation and orchestration; stack
+  constructor sequencing with one private method per resource; reusable
+  constructs grouped by AWS service; `CfnOutput` rules (alphanumeric TitleCase
+  keys, runtime facts only); Yarn stage scripts; `DeepPartial`; `CdkUtil`; and
+  resource import/orphan workflows. Use when creating, init-ing, scaffolding,
+  or bootstrapping a new AWS CDK project, adding stacks, organizing constructs,
+  writing stage configs, or reviewing CDK structure.
 ---
 
-# AWS CDK Project Style
+# AWS CDK Project Style & Initializer
 
-Canonical TypeScript AWS CDK v2 project layout and conventions abstracted from `HKEV-AWS-CDK` (`common/`, `esales/`, `hkev-ticket-system/`, `ecapi3/`, `ecgo/`).
+Canonical TypeScript AWS CDK v2 project layout, conventions, and Day-0 starter abstracted from `HKEV-AWS-CDK` (`common/`, `esales/`, `hkev-ticket-system/`, `ecapi3/`, `ecgo/`).
+
+> **Bootstrapping a new project?** Read [`references/init-boilerplate.md`](references/init-boilerplate.md) for the copy-pasteable Day-0 starter files (`package.json`, `tsconfig.json`, `cdk.json`, `jest.config.js`, `.gitignore`, `scripts/export-outputs.mjs`) and verification checklist.
 
 ## 1. Directory Layout
 
@@ -24,40 +31,46 @@ Single-app project (or one subfolder per service in a multi-app CDK repo, with a
 ```text
 <project>/
 ├── bin/
-│   └── <project>.ts              # Entry point: validate stage, load config, instantiate stacks
+│   └── cdk.ts                      # Entry point: validate stage, load config, wire stacks
 ├── config/
-│   ├── dev.ts                    # Canonical config shape (exported type) + dev values
-│   ├── prod.ts                   # Typed with DeepPartial<ProjectConfig> or full ProjectConfig
-│   ├── global.ts                 # Optional (account-wide IAM like GitHub OIDC only)
-│   ├── getConfig.ts              # DeployStage, getConfig(), isStage(), createSharedTags()
+│   ├── dev.ts                      # Canonical config shape (exported type) + dev values
+│   ├── prod.ts                     # Optional: add when deploying to prod
+│   ├── global.ts                   # Optional: account-wide IAM like GitHub OIDC only
+│   ├── getConfig.ts                # DeployStage, getConfig(), isStage(), createSharedTags()
 │   └── getCloudFormationExports.ts # Optional: shared export names in one place
 ├── lib/
-│   ├── constructs/               # Reusable constructs grouped by AWS service
+│   ├── constructs/                 # Reusable constructs grouped by AWS service
 │   │   ├── bucket/
 │   │   ├── cloudfront/
 │   │   ├── dynamodb/
 │   │   ├── ec2/
 │   │   ├── iam/
 │   │   └── route53/
-│   └── stacks/                   # One file per logical stack (kebab-case)
+│   └── stacks/                     # One file per real logical stack (kebab-case)
 │       └── <feature>-stack.ts
+├── scripts/
+│   └── export-outputs.mjs          # Exports deployed outputs of THIS project to JSON
 ├── types/
 │   └── DeepPartial.ts
 ├── util/
-│   └── CdkUtil.ts                # Optional shared CDK/AWS lookup helpers
+│   └── CdkUtil.ts                  # Optional shared CDK/AWS lookup helpers
 ├── test/
-│   └── <project>.test.ts
+│   └── <stack>.test.ts             # CDK assertion tests (Jest)
+├── .gitignore
 ├── cdk.json
 ├── jest.config.js
 ├── package.json
+├── README.md
 └── tsconfig.json
 ```
 
-Use **Yarn** for dependency management and scripts. Use `npx aws-cdk@2 init app --language typescript` when initializing in an empty directory (or create the files directly).
+- Use **Yarn** for dependency management and scripts.
+- Use `bin/cdk.ts` for new projects (existing apps may keep `bin/<project>.ts`).
+- Do **not** register empty placeholder stacks in `bin/cdk.ts` so `cdk list` and `yarn outputs:<stage>` stay clean.
 
 ## 2. `package.json` Scripts
 
-Provide explicit stage-scoped scripts with consistent aliases (`validate:*`, `plan:*`, `apply:*`):
+Provide explicit stage-scoped scripts with consistent aliases (`validate:*`, `plan:*`, `apply:*`, `outputs:*`):
 
 ```json
 {
@@ -65,27 +78,35 @@ Provide explicit stage-scoped scripts with consistent aliases (`validate:*`, `pl
     "build": "tsc -p tsconfig.json",
     "watch": "tsc -p tsconfig.json -w",
     "test": "jest",
+    "cdk": "cdk",
     "list:dev": "cdk list -c stage=dev",
     "list:prod": "cdk list -c stage=prod",
+    "synth": "cdk synth -c stage=dev",
     "synth:dev": "cdk synth -c stage=dev",
     "synth:prod": "cdk synth -c stage=prod",
     "validate:dev": "yarn synth:dev",
     "validate:prod": "yarn synth:prod",
+    "diff": "cdk diff -c stage=dev",
     "diff:dev": "cdk diff -c stage=dev",
     "diff:prod": "cdk diff -c stage=prod",
     "plan:dev": "yarn diff:dev",
     "plan:prod": "yarn diff:prod",
+    "deploy": "cdk deploy --require-approval never -c stage=dev",
     "deploy:dev": "cdk deploy --require-approval never -c stage=dev",
     "deploy:prod": "cdk deploy --require-approval never -c stage=prod",
     "apply:dev": "yarn deploy:dev",
     "apply:prod": "yarn deploy:prod",
     "destroy:dev": "cdk destroy -c stage=dev",
-    "destroy:prod": "cdk destroy -c stage=prod"
+    "destroy:prod": "cdk destroy -c stage=prod",
+    "outputs": "node scripts/export-outputs.mjs dev",
+    "outputs:dev": "node scripts/export-outputs.mjs dev",
+    "outputs:prod": "node scripts/export-outputs.mjs prod"
   }
 }
 ```
 
-If the project has account-wide IAM stacks (e.g. GitHub OIDC provider), add a `global` stage and matching `*:global` scripts.
+- If starting `dev`-only, omit the `*:prod` scripts until `config/prod.ts` is added.
+- If the project has account-wide IAM stacks (e.g. GitHub OIDC provider), add a `global` stage and matching `*:global` scripts.
 
 ## 3. Typed Stage Configuration (`config/` + `types/DeepPartial.ts`)
 
@@ -108,13 +129,15 @@ import { DeepPartial } from '../types/DeepPartial';
 
 export const config = {
   tags: {
-    Project: '<ProjectName>',
+    Project: '<project-name>',
     Stage: 'dev',
     Repo: '<repo-name>',
+    ManagedBy: 'aws-cdk',
   },
   env: {
     region: '<aws-region>',
   },
+  prefix: '<project-name>-dev',
   imports: {
     // Existing VPC, subnets, SGs, EIPs, Lambda roles, buckets, etc.
   },
@@ -134,14 +157,14 @@ Keep stage typing, lookup, guard, and shared tag application together:
 import * as cdk from 'aws-cdk-lib';
 import type { ProjectConfig } from './dev';
 import { config as devConfig } from './dev';
-import { config as prodConfig } from './prod';
+// import { config as prodConfig } from './prod';
 
 export type { ProjectConfig };
-export type DeployStage = 'dev' | 'prod'; // add 'global' when needed
+export type DeployStage = 'dev'; // extend to 'dev' | 'prod' (and 'global' when needed)
 
 const configs = {
   dev: devConfig,
-  prod: prodConfig,
+  // prod: prodConfig,
 } as const satisfies Record<DeployStage, ProjectConfig>;
 
 export function getConfig(stage: DeployStage): ProjectConfig {
@@ -149,7 +172,7 @@ export function getConfig(stage: DeployStage): ProjectConfig {
 }
 
 export function isStage(value: string): value is DeployStage {
-  return value === 'dev' || value === 'prod';
+  return value === 'dev'; // extend to value === 'dev' || value === 'prod'
 }
 
 export const createSharedTags = (stack: cdk.Stack, stage: DeployStage) => {
@@ -181,27 +204,25 @@ export function getSharedExports(stage: DeployStage) {
 }
 ```
 
-## 4. App Entry Point (`bin/<project>.ts`)
+## 4. App Entry Point (`bin/cdk.ts`)
 
 1. Validate `stage` from CDK context (`-c stage=...`), `process.env.STAGE`, defaulting to `'dev'`.
 2. Load `config = getConfig(stage)` and assert `config.env?.region` is set.
-3. Build `env = { account: process.env.CDK_DEFAULT_ACCOUNT, region: config.env.region }`.
+3. Build `env = { account: app.node.tryGetContext('account') ?? process.env.CDK_DEFAULT_ACCOUNT, region: config.env.region }`.
 4. Instantiate stacks with `<StackName>-${stage}` (except `global` stacks like `GithubOidcStack`, which are account-wide singletons).
 5. Group stage-specific stacks inside `devOnlyResources()` / `prodOnlyResources()` helpers.
 6. Use explicit `addDependency(...)` when one stack consumes another's exports — reverse the dependency order when disabling/tearing down via an `isEnabled` flag so CloudFormation deletes dependents first.
 
 ```ts
 #!/usr/bin/env node
-import 'source-map-support/register';
 import * as cdk from 'aws-cdk-lib';
 import { getConfig, isStage } from '../config/getConfig';
-import { CoreStack } from '../lib/stacks/core-stack';
 
 const app = new cdk.App();
 
 const stageRaw = (app.node.tryGetContext('stage') as string) || process.env.STAGE || 'dev';
 if (!isStage(stageRaw)) {
-  throw new Error(`Unknown stage '${stageRaw}'. Expected 'dev' | 'prod'.`);
+  throw new Error(`Unknown stage '${stageRaw}'. Check config/getConfig.ts.`);
 }
 const stage = stageRaw;
 const config = getConfig(stage);
@@ -211,15 +232,13 @@ if (!config.env?.region) {
 }
 
 const env = {
-  account: process.env.CDK_DEFAULT_ACCOUNT,
+  account: app.node.tryGetContext('account') ?? process.env.CDK_DEFAULT_ACCOUNT,
   region: config.env.region,
 };
 
-new CoreStack(app, `CoreStack-${stage}`, {
-  stage,
-  config,
-  env,
-});
+// Instantiate stacks here, e.g.:
+// new CoreStack(app, `CoreStack-${stage}`, { stage, config, env });
+void env;
 ```
 
 ## 5. Stack Class Style (`lib/stacks/*-stack.ts`)
