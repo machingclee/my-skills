@@ -98,28 +98,22 @@ Do **not** deploy automatically unless the user explicitly asks to deploy. When 
    aws ssm start-session --target <instance-id> --region <region>
    ```
    SSM logs in as `ssm-user`, and `/home/ec2-user` is mode `700` — use `sudo` or `sudo su - ec2-user`.
-3. For VS Code Remote-SSH, generate a key pair locally and copy **only the single-line `.pub` file** (never the private key):
+3. For VS Code Remote-SSH, generate a key pair locally (no need to copy anything into `/home/ec2-user/.ssh/authorized_keys` when using EC2 Instance Connect):
    ```bash
    ssh-keygen -t ed25519 -f ~/.ssh/otel_collector_ed25519 -C "otel-collector"
-   cat ~/.ssh/otel_collector_ed25519.pub
    ```
-4. Install the public key on EC2 and grant `ec2-user` ownership of `/opt/otel`:
+4. Grant `ec2-user` ownership of `/opt/otel` on the EC2 instance (inside the SSM session):
    ```bash
-   sudo mkdir -p /home/ec2-user/.ssh
-   echo "<single-line-pub-key>" | sudo tee /home/ec2-user/.ssh/authorized_keys
-   sudo chmod 700 /home/ec2-user/.ssh
-   sudo chmod 600 /home/ec2-user/.ssh/authorized_keys
-   sudo chown -R ec2-user:ec2-user /home/ec2-user/.ssh
    sudo chown -R ec2-user:ec2-user /opt/otel
    ```
-5. Add `~/.ssh/config` on the local machine (with `IdentitiesOnly yes`):
+5. Add `~/.ssh/config` on the local machine (pairing EC2 Instance Connect with `AWS-StartSSHSession`; requires `ec2-instance-connect:SendSSHPublicKey` alongside `ssm:StartSession` in the caller's IAM policy):
    ```sshconfig
    Host otel-collector
        HostName <instance-id>
        User ec2-user
        IdentityFile ~/.ssh/otel_collector_ed25519
        IdentitiesOnly yes
-       ProxyCommand sh -c "aws ssm start-session --target %h --region <region> --document-name AWS-StartSSHSession --parameters 'portNumber=%p'"
+       ProxyCommand sh -c "aws ec2-instance-connect send-ssh-public-key --region <region> --instance-id %h --instance-os-user %r --ssh-public-key file://~/.ssh/otel_collector_ed25519.pub && aws ssm start-session --target %h --region <region> --document-name AWS-StartSSHSession --parameters 'portNumber=%p'"
    ```
 
 ## Step 4: Deploy Collector, Jaeger, and (Optional) Caddy in `/opt/otel`
@@ -186,7 +180,7 @@ Open `http://localhost:16686`.
 | `Volume of size 20GB is smaller than snapshot ... expect size >= 30GB` | ECS-Optimized AL2023 ARM64 AMI requires >= 30 GiB | Switch to standard AL2023 ARM64 + install Docker/Compose v2 in `userData` |
 | `Invalid rule description` on Security Group | Apostrophe `'` in description (e.g. `Let's Encrypt`) | Remove apostrophes (`Lets Encrypt`) |
 | `sh: cd: ec2-user: Permission denied` | SSM logs in as `ssm-user`; `/home/ec2-user` is mode `700` | Use `sudo` or `sudo su - ec2-user` |
-| `Permission denied (publickey)` even when `ssh-keygen -lf` matches | Private key accidentally pasted into `authorized_keys` (~411 bytes instead of ~100 bytes) | Check `sudo cat -A /home/ec2-user/.ssh/authorized_keys`; rotate the key pair and overwrite with only the single-line `.pub` |
+| `Permission denied (publickey)` | Missing `ec2-instance-connect:SendSSHPublicKey` IAM permission, wrong `User`, or (if using static `authorized_keys`) a malformed/private key pasted into `authorized_keys` | Confirm the caller IAM policy allows `ec2-instance-connect:SendSSHPublicKey`, `User` is `ec2-user`, and `ProxyCommand` calls `send-ssh-public-key` before `start-session` |
 | `dial tcp ...:4317: operation was canceled` | Startup race (`depends_on` does not wait for Jaeger port) or Badger volume UID mismatch | Confirm `jaeger` is `Up`; if crashing on permissions run `sudo chown -R 10001:10001 /opt/otel/jaeger-data && docker compose restart jaeger otel-collector` |
 | No traces in Jaeger after deploying Lambda | `CUSTOM_OTLP_EXPORT_ENABLED` still `"false"`, or `tail_sampling` (`10s` wait, 10% healthy) dropped a single test call | Set `CUSTOM_OTLP_EXPORT_ENABLED: "true"`, redeploy, hit endpoint multiple times (or trigger an error), wait >10s, refresh Jaeger |
 | `batch processor is deprecated` warning | `otelcol-contrib` `v0.167+` warning | Harmless; traces still export normally |

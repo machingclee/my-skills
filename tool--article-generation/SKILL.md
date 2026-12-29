@@ -68,7 +68,13 @@ If any of these conditions are met, call `Skill("article-generation-style")` bef
   - An ordered title closes the same way: `>> **2 Field mapping.**`.
   - Leave two spaces between the closing `**` and the content that follows it.
   - When the items are ordered, put the number directly inside the bold title with no brackets and no separator: `>> **1 Some Title.**`, then `>> **2 Another Title.**`, and so on.
-  - A blank line inside a single block is written as a bare `>>` with nothing after it.
+  - A blank line inside a single block is written as a bare `> >` with nothing after it. To start a new paragraph inside the same `> >` block, put a bare `> >` blank line directly above a line beginning with `\indent ` (followed by a single space), for example:
+
+    ```markdown
+    > > **Title.**  First paragraph.
+    > >
+    > > \indent Second paragraph inside the same block.
+    ```
   - The block ends when the lines stop starting with `>>`. There is no closing marker, and a line of `>>>` is never used.
   - This is the one place bold is expected, so the `** **` restriction above does not apply to a starting title.
 
