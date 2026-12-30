@@ -1,0 +1,18 @@
+<domain> {
+    handle /health {
+        respond "ok" 200
+    }
+
+    @authorized {
+        header Authorization "Bearer <your-secret-token>"
+        path /v1/traces
+    }
+
+    handle @authorized {
+        reverse_proxy otel-collector:4318
+    }
+
+    handle {
+        respond "Unauthorized" 401
+    }
+}
