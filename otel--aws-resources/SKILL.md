@@ -58,13 +58,15 @@ Follow `/aws--cdk-project-style` conventions (`observability/` project layout, `
 
 ### Non-Negotiable Stack Rules
 - Use **standard Amazon Linux 2023 ARM64** (`ec2.MachineImage.latestAmazonLinux2023({ cpuType: ec2.AmazonLinuxCpuType.ARM_64 })`), **not** the ECS-Optimized AMI (30 GiB snapshot minimum + unused agent overhead).
-- Attach `AmazonSSMManagedInstanceCore` to the EC2 role (no SSH port `22`, no `16686` open publicly).
+- Attach `AmazonSSMManagedInstanceCore` **and `CloudWatchAgentServerPolicy`** to the EC2 role (no SSH port `22`, no `16686` open publicly).
 - **No apostrophes** in Security Group rule descriptions (AWS rejects `'`; write `Lets Encrypt`).
-- **One-shot `userData`**: read `docker/otel-collector-config.yml` and `docker/docker-compose.yml` from disk and embed them via single-quoted heredocs (`cat <<'EOF' > ...`):
-  - Create swapfile (`swapSizeGiB`), install `docker` and Docker Compose v2 (`docker-compose-linux-aarch64`).
+- **One-shot `userData`**: read `docker/otel-collector-config.yml`, `docker/docker-compose.yml`, and `docker/amazon-cloudwatch-agent.json` from disk and embed them via single-quoted heredocs (`cat <<'EOF' > ...`):
+  - Create swapfile (`swapSizeGiB`), install `docker`, `amazon-cloudwatch-agent`, and Docker Compose v2 (`docker-compose-linux-aarch64`).
   - Pre-create `/opt/otel/jaeger-data` owned by `10001:10001` (prevents Jaeger Badger permission crashes).
+  - Set `BADGER_SPAN_STORE_TTL=2160h` (90 days) on the `jaeger` service in `docker/docker-compose.yml` (Jaeger's Badger default is only `72h`).
   - Run `chown -R ec2-user:ec2-user /opt/otel` (then `chown -R 10001:10001 /opt/otel/jaeger-data`).
   - Run `cd /opt/otel && /usr/local/lib/docker/cli-plugins/docker-compose up -d`.
+  - Write `/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json` (`mem_used_percent`, `swap_used_percent`, `disk.used_percent` on `/`, `60s` interval, namespace `CWAgent`) and start via `/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json` (auto-starts on reboot).
 - **Mode-specific resources**:
   - `private-vpc`: no `CfnEIP`, no `CfnEIPAssociation`, no Route 53 `ARecord`, no Caddy; publish `"4318:4318"` on `otel-collector`; open TCP `4318` only from `allowedOtlpSecurityGroupIds` / `allowedOtlpCidrs`.
   - `caddy-https`: create `CfnEIP` + `CfnEIPAssociation` + Route 53 `ARecord`; open TCP `80`/`443` only; keep `4318` unexposed on host.

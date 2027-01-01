@@ -31,6 +31,7 @@ For the **AWS CDK side** (X-Ray/CloudWatch IAM + Collector/Jaeger EC2), pair thi
 ```
 
 - Remove any duplicate legacy `OtelFallbackConfig` / `FallbackSpanExporter` / `AwsSigV4OtlpSpanExporter` classes if present.
+- Remove any legacy `LambdaOtelBridgeConfig` (or `@Primary OpenTelemetry` bean returning `GlobalOpenTelemetry.get()`): without the ADOT agent layer, it returns a no-op `OpenTelemetry` and silently blocks all spans from reaching `observables`.
 - Do **not** add the community `opentelemetry-spring-boot-starter` alongside it (causes duplicate spans).
 
 ## Step 2: Configure `application-{dev,prod}.yml`
@@ -120,10 +121,17 @@ public AwsProxyResponse handleRequest(HttpApiV2ProxyRequest input, Context conte
 private static void flushOpenTelemetry() {
     try {
         WebApplicationContext ctx = WebApplicationContextUtils.getWebApplicationContext(handler.getServletContext());
-        if (ctx != null && ctx.containsBean("openTelemetry")) {
-            OpenTelemetry otel = ctx.getBean(OpenTelemetry.class);
-            if (otel instanceof OpenTelemetrySdk sdk) {
-                sdk.getSdkTracerProvider().forceFlush().join(2, TimeUnit.SECONDS);
+        if (ctx == null) {
+            return;
+        }
+        OpenTelemetry otel = ctx.getBeanProvider(OpenTelemetry.class).getIfAvailable();
+        if (otel instanceof OpenTelemetrySdk sdk) {
+            var result = sdk.getSdkTracerProvider().forceFlush();
+            // Allow primary timeout + fast AWS X-Ray fallback without stalling API responses.
+            result.join(3, TimeUnit.SECONDS);
+            if (!result.isDone() || !result.isSuccess()) {
+                log.warn("OpenTelemetry forceFlush did not succeed before Lambda freeze (done={}, success={})",
+                        result.isDone(), result.isSuccess());
             }
         }
     } catch (Exception e) {
